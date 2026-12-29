@@ -318,7 +318,7 @@ class Desk:
             elif trend is not None and trend < -THRESHOLD:
                 target = 0.0
             else:
-                target = equity * MAX_FRAC * 0.5  # neutral: half-size long bias
+                target = equity * MAX_FRAC  # neutral: full small target, built in tranches
             current = qty * price
             delta = target - current
             if abs(delta) < 50.0:

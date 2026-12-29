@@ -51,7 +51,7 @@ def http_json(url: str, payload=None, api_key: str = ""):
     """JSON over HTTP via curl: steadier than urllib behind this VM's egress proxy."""
     import subprocess
 
-    args = ["curl", "-sS", "--retry", "2", "-m", "40",
+    args = ["curl", "-sS", "-m", "20",
             "-H", "Accept: application/json", "-H", f"User-Agent: {USER_AGENT}"]
     if api_key:
         args += ["-H", f"Authorization: Bearer {api_key}"]
@@ -77,6 +77,10 @@ def http_json(url: str, payload=None, api_key: str = ""):
 def kraken_prices(symbols: list[str]) -> dict[str, float]:
     pair_of = {}
     for symbol in symbols:
+        if "-PERP." in symbol:  # perp trend read off the Kraken spot pair
+            base = symbol.split("-PERP.")[0]
+            pair_of[symbol] = ("XBT" if base == "BTC" else base) + "USD"
+            continue
         base = symbol.split("-")[0].split(".")[0]
         quote = symbol.split("-")[1].split(".")[0] if "-" in symbol else "USD"
         pair_of[symbol] = ("XBT" if base == "BTC" else base) + quote

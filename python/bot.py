@@ -36,7 +36,7 @@ BUY_BY_QTY = False      # options buy in contract steps, others by notional
 
 API_BASE = os.environ.get("PREDICTED_API_URL", "https://api.predicted.gg").rstrip("/")
 EQUITY_FLOOR = float(os.environ.get("EQUITY_FLOOR", "99400"))
-COOLDOWN_SEC = float(os.environ.get("COOLDOWN_SEC", "1800"))
+COOLDOWN_SEC = float(os.environ.get("COOLDOWN_SEC", "10800"))  # tranche spacing
 POLL_SEC = float(os.environ.get("POLL_INTERVAL_SEC", "60"))
 FLATTEN_AT = os.environ.get("FLATTEN_AT", "")  # ISO time; flatten after it
 USER_AGENT = "knk-steady-desk/1.0"
@@ -321,9 +321,17 @@ class Desk:
                 target = equity * MAX_FRAC * 0.5  # neutral: half-size long bias
             current = qty * price
             delta = target - current
-            if abs(delta) < max(200.0, equity * 0.002):
+            if abs(delta) < 50.0:
                 continue
-            if time.time() - self.last_order.get(symbol, 0.0) < COOLDOWN_SEC and not flatten:
+            # Build (and trim) in tranches of an eighth of the full target,
+            # spaced by the cooldown: steadier entry prices than one clip,
+            # and enough fills for the race's minimum-fill gate. A flatten
+            # still exits in one order.
+            if not flatten:
+                tranche = max(equity * MAX_FRAC * 0.125, QTY_STEP * price)
+                delta = math.copysign(min(abs(delta), tranche), delta)
+            cooldown = COOLDOWN_SEC if delta > 0 else 1800.0
+            if time.time() - self.last_order.get(symbol, 0.0) < cooldown and not flatten:
                 continue
             if delta > 0:
                 self.place(symbol, "buy", delta, delta / price, "")

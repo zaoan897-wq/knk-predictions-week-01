@@ -47,22 +47,27 @@ def log(message: str) -> None:
     print(f"[{stamp}] {message}", flush=True)
 
 
-def http_json(url: str, payload=None, api_key: str = "") -> dict:
-    data = None if payload is None else json.dumps(payload).encode()
-    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
-    if data is not None:
-        headers["Content-Type"] = "application/json"
+def http_json(url: str, payload=None, api_key: str = ""):
+    """JSON over HTTP via curl: steadier than urllib behind this VM's egress proxy."""
+    import subprocess
+
+    args = ["curl", "-sS", "--retry", "2", "-m", "40",
+            "-H", "Accept: application/json", "-H", f"User-Agent: {USER_AGENT}"]
     if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
+        args += ["-H", f"Authorization: Bearer {api_key}"]
+    if payload is not None:
+        args += ["-H", "Content-Type: application/json", "-d", json.dumps(payload)]
+    args.append(url)
     last_error: Exception | None = None
     for attempt in range(3):
         try:
-            request = urllib.request.Request(url, data=data, headers=headers)
-            with urllib.request.urlopen(request, timeout=30) as response:
-                return json.loads(response.read().decode())
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode(errors="replace")
-            raise RuntimeError(f"HTTP {exc.code} {url}: {body[:300]}") from exc
+            out = subprocess.check_output(args, text=True, timeout=60)
+            doc = json.loads(out)
+            if isinstance(doc, dict) and doc.get("code") and doc.get("message"):
+                raise RuntimeError(f"{doc['code']}: {doc['message']}")
+            return doc
+        except RuntimeError:
+            raise
         except Exception as exc:  # transient network trouble: retry a little
             last_error = exc
             time.sleep(2 * (attempt + 1))
